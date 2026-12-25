@@ -1,0 +1,22 @@
+name: check
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.14"]
+    container: python:${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v5
+      - run: python3 -B -m unittest discover -s tests
+      - run: bash tests/from_scratch.sh
+  # То же с настоящими службами systemd и настоящим клиентом туннеля: ключ выдуманный, дальше отказа OpenAI дело не идёт.
+  services:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash tests/linux_services.sh

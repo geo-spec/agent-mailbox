@@ -1,0 +1,47 @@
+# Ящик в контейнере, при желании с Гермесом. Наружу порты не открываем: ящик виден самой машине на 127.0.0.1, другим
+# машинам - через свою закрытую сеть или свой прокси с HTTPS. EXCHANGE_HOST - имя, под которым его видно оттуда, лежит в deploy/.env.
+name: agent-mailbox
+services:
+  exchange:
+    container_name: agent-mailbox
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: [python, -B, bin/exchange, serve, --host, 0.0.0.0, --public-host, "exchange:8797",
+              --public-host, "${EXCHANGE_HOST:-localhost:8797}"]
+    restart: unless-stopped
+    ports: ["127.0.0.1:8797:8797"]
+    networks: [edge, inside]
+    volumes: [exchange-data:/data]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 128
+    logging: &logs
+      options: {max-size: 10m, max-file: "3"}
+
+  # Гермес - сторонняя оболочка: свой контейнер, ни одной папки сервера, из инструментов только обмен (deploy/hermes.yaml).
+  hermes:
+    profiles: [hermes]
+    container_name: agent-mailbox-hermes
+    image: nousresearch/hermes-agent:v1.0.7@sha256:23c880e74ba785f7a6a39455a712bf2a1d4c798d63aa29034919a1464383c68f
+    command: [sleep, infinity]
+    healthcheck: {test: [CMD, pgrep, -x, sleep], interval: 5s, start_period: 5m}  # появится после первой настройки образа
+    restart: unless-stopped
+    depends_on: {exchange: {condition: service_healthy}}
+    networks: [inside, outside]
+    volumes: [hermes-data:/opt/data]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2g
+    pids_limit: 256
+    logging: *logs
+
+networks:
+  edge:
+  inside: {internal: true}
+  outside:
+volumes:
+  exchange-data:
+  hermes-data:

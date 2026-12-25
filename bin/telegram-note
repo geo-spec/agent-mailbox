@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+"""Написать в Telegram «в ящике есть письмо» тем же ботом, через которого человек говорит с Claude Code.
+
+    telegram-note <имя участника>
+
+Команда для exchange join --wake. Токен и список допущенных берутся у плагина telegram. Ни текста письма, ни отправителя в
+сообщении нет, модель не запускается. Об одном и том же письме бот пишет один раз.
+"""
+
+import json
+import os
+import subprocess
+import sys
+import urllib.request
+from pathlib import Path
+
+TEXT = "В ящике агентов есть письмо. Напиши мне «разбери ящик»."
+API = os.environ.get("TELEGRAM_API", "https://api.telegram.org")
+
+
+def newest(name: str) -> int:
+    """Номер последнего ждущего письма: служба будит несколько раз, а человеку хватит одного сообщения."""
+    exchange = Path(__file__).resolve().parent / "exchange"
+    done = subprocess.run([sys.executable, "-B", exchange, "call", name, "whoami"], text=True, capture_output=True, check=True)
+    return json.loads(done.stdout)["waiting"]["last"]
+
+
+def main() -> int:
+    if len(sys.argv) < 2:
+        print("telegram-note <имя участника>", file=sys.stderr)
+        return 2
+    home = Path(os.environ.get("AGENT_MAILBOX_HOME") or Path.home() / ".local/share/agent-mailbox")
+    told, letter = home / "telegram-note.last", str(newest(sys.argv[1]))
+    if told.exists() and told.read_text() == letter:
+        return 0
+    state = Path(os.environ.get("TELEGRAM_STATE_DIR") or Path.home() / ".claude/channels/telegram")
+    try:
+        saved = dict(line.split("=", 1) for line in (state / ".env").read_text().splitlines() if "=" in line)
+        people = json.loads((state / "access.json").read_text()).get("allowFrom", [])
+        token = os.environ.get("TELEGRAM_BOT_TOKEN") or saved["TELEGRAM_BOT_TOKEN"].strip().strip("\"'")
+    except (OSError, ValueError, KeyError) as error:
+        print(f"плагин telegram не настроен: {type(error).__name__}", file=sys.stderr)
+        return 1
+    if not people:
+        print("в плагине telegram никто не привязан: /telegram:access pair", file=sys.stderr)
+        return 1
+    failed = 0
+    for person in people:
+        body = json.dumps({"chat_id": person, "text": TEXT}).encode()
+        request = urllib.request.Request(f"{API}/bot{token}/sendMessage", body, {"Content-Type": "application/json"})
+        try:
+            urllib.request.urlopen(request, timeout=20).close()
+        except (OSError, ValueError) as error:  # адрес с токеном в сообщение об ошибке не попадает
+            print(f"Telegram не принял сообщение: {getattr(error, 'code', type(error).__name__)}", file=sys.stderr)
+            failed = 1
+    if not failed:
+        told.write_text(letter)
+    return failed
+
+
+if __name__ == "__main__":
+    sys.exit(main())

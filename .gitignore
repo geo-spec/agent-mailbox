@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+*.db
+keys/
+bells.json
+.DS_Store
+about-me*.txt
+.env

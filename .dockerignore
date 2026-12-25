@@ -1,0 +1,8 @@
+.git
+docs
+tests
+about-me*.txt
+*.db
+keys
+bells.json
+.env

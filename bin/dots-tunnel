@@ -1,0 +1,39 @@
+#!/bin/bash
+# Туннель OpenAI для участника обмена: ChatGPT -> OpenAI -> эта машина -> exchange stdio dots.
+# Машина только выходит наружу, порт не открывается. Ключ туннеля клиент сам читает из файла: в аргументах и журнале его нет.
+#   dots-tunnel setup   спросить номер туннеля и ключ, ключ при вводе не виден
+#   dots-tunnel         запустить
+#   dots-tunnel check   готов ли запущенный туннель
+set -euo pipefail
+root="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
+home="${AGENT_MAILBOX_HOME:-$HOME/.local/share/agent-mailbox}/tunnel"
+umask 077
+mkdir -p "$home"
+case "${1:-run}" in
+  setup)
+    read -rp "Номер туннеля (tunnel_...): " id
+    [[ "$id" =~ ^tunnel_[a-z0-9_]{32,}$ ]] || { echo "не похоже на номер туннеля" >&2; exit 1; }
+    read -rsp "Ключ туннеля (на экране не появится): " key; echo
+    [ -n "$key" ] || { echo "ключ пустой" >&2; exit 1; }
+    printf %s "$id" > "$home/tunnel-id"
+    printf %s "$key" > "$home/api-key"
+    echo "Сохранено в $home, читать может только этот пользователь." ;;
+  check)
+    if ! curl -fsS --noproxy '*' "$(cat "$home/health.url" 2>/dev/null)/readyz" 2>/dev/null; then
+      echo "туннель не запущен: systemctl --user status dots-tunnel" >&2
+      exit 1
+    fi
+    echo
+    # «ready» клиент отвечает и с негодным ключом, поэтому смотрим ещё и отказы OpenAI за последние две минуты.
+    if [ -n "$(find "$home/tunnel.log" -mmin -2 2>/dev/null)" ] && grep -q "poll failed" <(tail -n 3 "$home/tunnel.log"); then
+      echo "OpenAI не пускает: $(tail -n 1 "$home/tunnel.log" | grep -oE 'status [0-9]+: [a-z_]+' || echo 'см. tunnel.log')" >&2
+      exit 1
+    fi ;;
+  run)
+    client="$home/tunnel-client"
+    [ -x "$client" ] || client="$(command -v tunnel-client)" || { echo "нет tunnel-client, см. docs/agents.md, раздел ChatGPT Dots" >&2; exit 1; }
+    exec "$client" run --control-plane.tunnel-id "$(cat "$home/tunnel-id")" --control-plane.api-key "file:$home/api-key" \
+      --mcp.command "$root/exchange stdio dots" \
+      --health.listen-addr 127.0.0.1:0 --health.url-file "$home/health.url" --log.file "$home/tunnel.log" --log.level warn ;;
+  *) sed -n '4,6p' "$0"; exit 2 ;;
+esac

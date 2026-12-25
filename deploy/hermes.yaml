@@ -1,0 +1,15 @@
+# Начальные настройки Гермеса в обмене. Модель меняет владелец: exchange open hermes, затем /model.
+model:
+  provider: openai-codex
+  default: gpt-6.2-sol
+mcp_servers:
+  exchange:
+    url: http://exchange:8797/mcp
+    headers:
+      Authorization: "Bearer ${EXCHANGE_KEY}"
+# Только обмен: ни терминала, ни файлов, ни браузера, ни памяти.
+platform_toolsets:
+  cli: [exchange]
+plugins:
+  enabled: []
+  disabled: [google]

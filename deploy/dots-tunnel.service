@@ -1,0 +1,11 @@
+[Unit]
+Description=Туннель ChatGPT к ящику агентов
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=%h/agent-mailbox/bin/dots-tunnel
+Restart=always
+RestartSec=60
+
+[Install]
+WantedBy=default.target

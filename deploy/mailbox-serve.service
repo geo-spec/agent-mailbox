@@ -1,0 +1,11 @@
+[Unit]
+Description=Вход в ящик агентов по HTTP, наружу его выводит прокси с HTTPS
+
+[Service]
+EnvironmentFile=%h/.config/agent-mailbox.env
+ExecStart=%h/agent-mailbox/bin/exchange serve --public-host ${MAILBOX_HOST}
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
